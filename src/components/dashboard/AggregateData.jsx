@@ -290,8 +290,11 @@ function MonthlyTab({ maxSpendValue }) {
           d.getFullYear() === drill.year && d.getMonth() + 1 === drill.monthNum
         );
       })
+      // Largest spend first; newest-first as a tiebreak for equal amounts.
       .sort(
-        (a, b) => (b.transactionDateTime || 0) - (a.transactionDateTime || 0),
+        (a, b) =>
+          (Number(b.amount) || 0) - (Number(a.amount) || 0) ||
+          (b.transactionDateTime || 0) - (a.transactionDateTime || 0),
       );
   }, [drill, transactions]);
 

@@ -20,6 +20,8 @@ import {
   ToggleButtonGroup,
   ToggleButton,
   InputAdornment,
+  Snackbar,
+  Alert,
 } from "@mui/material";
 import {
   Add as AddIcon,
@@ -41,6 +43,7 @@ import { useRecurring } from "../../services/useRecurring";
 import SubscriptionDialog from "./SubscriptionDialog";
 import LinkTransactionsDialog from "./LinkTransactionsDialog";
 import BrandLogo from "./BrandLogo";
+import LapsedReview from "./LapsedReview";
 import { fmt, fmt2 } from "../../utils/format";
 
 const CYCLE_SHORT = {
@@ -61,9 +64,12 @@ const STATUS_COLORS = {
   at_risk: "warning",
   paused: "default",
   cancelled: "default",
+  lapsed: "warning",
 };
 
-const isActive = (s) => s.status !== "cancelled" && s.status !== "paused";
+// Lapsed = auto-flagged by the server as probably cancelled; out of totals until confirmed.
+const isActive = (s) =>
+  s.status !== "cancelled" && s.status !== "paused" && s.status !== "lapsed";
 
 function TotalsStrip({ monthly, yearly, activeCount, budget, remaining }) {
   const cards = [
@@ -220,6 +226,7 @@ export default function SubscriptionDashboard() {
   const [linkTarget, setLinkTarget] = useState(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("active"); // active | all | cancel
+  const [errorMsg, setErrorMsg] = useState(null);
 
   useEffect(() => {
     getSubscriptionBudget()
@@ -239,6 +246,10 @@ export default function SubscriptionDashboard() {
   );
 
   const activeSubs = useMemo(() => subs.filter(isActive), [subs]);
+  const lapsedSubs = useMemo(
+    () => subs.filter((s) => s.status === "lapsed"),
+    [subs],
+  );
   const monthlyTotal = useMemo(
     () =>
       activeSubs.reduce(
@@ -299,8 +310,17 @@ export default function SubscriptionDashboard() {
       : add(body);
   const handleDelete = (sub) => {
     if (!sub.subscriptionId) return;
-    remove(sub.subscriptionId).catch((e) => console.error("Delete failed", e));
+    if (!window.confirm(`Delete "${sub.name}"? This can't be undone.`)) return;
+    remove(sub.subscriptionId).catch((e) => {
+      console.error("Delete failed", e);
+      setErrorMsg(`Couldn't delete "${sub.name}" — ${e?.response?.status ? `server error ${e.response.status}` : "network error"}.`);
+    });
   };
+  const handleSetStatus = (sub, status) =>
+    update(sub.subscriptionId, { status }).catch((e) => {
+      console.error("Status update failed", e);
+      setErrorMsg(`Couldn't update "${sub.name}".`);
+    });
   const handleTrack = (candidate) =>
     confirm(candidate)
       .then((created) => {
@@ -417,6 +437,8 @@ export default function SubscriptionDashboard() {
         </Button>
       </Box>
 
+      <LapsedReview items={lapsedSubs} onSetStatus={handleSetStatus} />
+
       {/* Detected inbox */}
       {detectedInbox.length > 0 && (
         <Paper variant="outlined" sx={{ p: 2, mb: 3, bgcolor: "action.hover" }}>
@@ -429,7 +451,7 @@ export default function SubscriptionDashboard() {
               <Chip
                 key={c.key}
                 icon={<TrackIcon />}
-                label={`${c.name} · ${fmt2(c.expectedAmount)}${c.suggestion ? " · suggested" : ""}`}
+                label={`${c.name} · ${fmt2(c.expectedAmount)}${c.foreignCurrency ? ` (${c.foreignCurrency})` : ""}${c.suggestion ? " · suggested" : ""}`}
                 onClick={() => handleTrack(c)}
                 variant="outlined"
                 color={c.suggestion ? "default" : "primary"}
@@ -522,6 +544,16 @@ export default function SubscriptionDashboard() {
         sub={linkTarget}
         onSave={handleSaveLinks}
       />
+      <Snackbar
+        open={!!errorMsg}
+        autoHideDuration={6000}
+        onClose={() => setErrorMsg(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert severity="error" onClose={() => setErrorMsg(null)} variant="filled">
+          {errorMsg}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

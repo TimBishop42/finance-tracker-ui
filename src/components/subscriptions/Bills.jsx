@@ -15,6 +15,8 @@ import {
   CircularProgress,
   Button,
   Tooltip,
+  Snackbar,
+  Alert,
 } from "@mui/material";
 import {
   ChevronLeft as ChevronLeftIcon,
@@ -33,6 +35,7 @@ import { useSubscriptions } from "../../services/useSubscriptions";
 import SubscriptionDialog from "./SubscriptionDialog";
 import LinkTransactionsDialog from "./LinkTransactionsDialog";
 import BrandLogo from "./BrandLogo";
+import LapsedReview from "./LapsedReview";
 import RestClient from "../../rest/CategoryClient";
 import { fmt2 } from "../../utils/format";
 
@@ -128,6 +131,7 @@ export default function Bills() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [linkTarget, setLinkTarget] = useState(null);
+  const [errorMsg, setErrorMsg] = useState(null);
 
   const openAdd = () => {
     setEditTarget(null);
@@ -143,8 +147,21 @@ export default function Bills() {
       : add(body);
   const handleDelete = (bill) => {
     if (!bill.subscriptionId) return;
-    remove(bill.subscriptionId).catch((e) => console.error("Delete failed", e));
+    if (!window.confirm(`Delete "${bill.name}"? This can't be undone.`)) return;
+    remove(bill.subscriptionId).catch((e) => {
+      console.error("Delete failed", e);
+      setErrorMsg(`Couldn't delete "${bill.name}" — ${e?.response?.status ? `server error ${e.response.status}` : "network error"}.`);
+    });
   };
+  const handleSetStatus = (bill, status) =>
+    update(bill.subscriptionId, { status }).catch((e) => {
+      console.error("Status update failed", e);
+      setErrorMsg(`Couldn't update "${bill.name}".`);
+    });
+  const lapsedBills = useMemo(
+    () => subscriptions.filter((s) => s.kind === "bill" && s.status === "lapsed"),
+    [subscriptions],
+  );
   const handleTrack = (bill) =>
     confirm(bill)
       .then((created) => {
@@ -167,8 +184,13 @@ export default function Bills() {
 
   // Persisted bills (manual + confirmed detections) + detected-but-not-tracked bills, deduped by key.
   const monthlyBills = useMemo(() => {
+    // Lapsed/paused bills aren't expected this month — they live in the review panel instead.
     const persisted = subscriptions.filter(
-      (s) => s.kind === "bill" && s.status !== "cancelled",
+      (s) =>
+        s.kind === "bill" &&
+        s.status !== "cancelled" &&
+        s.status !== "lapsed" &&
+        s.status !== "paused",
     );
     const persistedKeys = new Set(persisted.map((s) => s.key));
     const detected = candidates.filter(
@@ -288,6 +310,8 @@ export default function Bills() {
         Recurring bills — detected and manual, in one place. Payments auto-match
         to mark them paid; link transactions or edit to correct anything.
       </Typography>
+
+      <LapsedReview items={lapsedBills} onSetStatus={handleSetStatus} noun="bill" />
 
       <Box display="flex" gap={2} mb={3}>
         {[
@@ -635,6 +659,16 @@ export default function Bills() {
         sub={linkTarget}
         onSave={handleSaveLinks}
       />
+      <Snackbar
+        open={!!errorMsg}
+        autoHideDuration={6000}
+        onClose={() => setErrorMsg(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert severity="error" onClose={() => setErrorMsg(null)} variant="filled">
+          {errorMsg}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

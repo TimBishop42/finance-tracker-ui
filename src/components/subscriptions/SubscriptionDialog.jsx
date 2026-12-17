@@ -38,6 +38,7 @@ export const STATUSES = [
   "cancelled",
   "price_changed",
   "at_risk",
+  "lapsed", // set automatically when payments stop; pick "active" to keep it
 ];
 
 const KINDS = ["bill", "subscription", "other"];
@@ -60,6 +61,7 @@ function blankForm(defaultKind) {
     logo: "",
     trialEndDate: "",
     notes: "",
+    matchPattern: "",
   };
 }
 
@@ -93,6 +95,7 @@ function fromSubscription(s) {
     logo: s.logo || "",
     trialEndDate: s.trialEndDate || "",
     notes: s.notes || "",
+    matchPattern: s.matchPattern || "",
   };
 }
 
@@ -143,6 +146,8 @@ export default function SubscriptionDialog({
         logo: form.logo || null,
         trialEndDate: form.trialEndDate || null,
         notes: form.notes || null,
+        // Always sent so clearing the field removes the pattern ("" → none).
+        matchPattern: form.matchPattern.trim(),
       });
       onClose();
     } catch (e) {
@@ -271,6 +276,15 @@ export default function SubscriptionDialog({
             value={form.url}
             onChange={set("url")}
             fullWidth
+            sx={{ gridColumn: "1 / -1" }}
+          />
+          <TextField
+            label="Charged as (optional)"
+            value={form.matchPattern}
+            onChange={set("matchPattern")}
+            fullWidth
+            placeholder="e.g. APPLE.COM/BILL or GOOGLE *"
+            helperText="Text that appears in the bank description when this is charged. Use it when the bank shows a different name (app-store subscriptions). The amount still has to match unless 'Variable amount' is ticked."
             sx={{ gridColumn: "1 / -1" }}
           />
           <TextField
